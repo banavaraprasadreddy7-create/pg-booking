@@ -1,0 +1,368 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  OWNER
+  ADMIN
+}
+enum Approval {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PUBLISHED
+  SUSPENDED
+}
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+enum Moderation {
+  PENDING
+  APPROVED
+  REJECTED
+}
+enum PhotoType {
+  EXTERIOR
+  BEDROOM
+  BATHROOM
+  DINING
+  KITCHEN
+  COMMON
+  FOOD
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String
+  password    String
+  role        Role     @default(STUDENT)
+  suspended   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  profile     UserProfile?
+  owner       OwnerProfile?
+  sessions    Session[]
+  favourites  Favourite[]
+  visits      VisitRequest[]
+  bookings    BookingRequest[]
+  reviews     Review[]
+  reviewFlags ReviewReport[]
+  listingFlags ListingReport[]
+  notices     Notification[]
+  audits      AuditLog[]
+  verificationDecisions VerificationRequest[]
+}
+
+model UserProfile {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  under18 Boolean
+  guardianInvolved Boolean @default(false)
+}
+
+model OwnerProfile {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status Moderation @default(PENDING)
+  properties PG[]
+}
+
+model Session {
+  digest String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RateLimit {
+  key String @id
+  count Int @default(0)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}
+
+model State {
+  id String @id @default(cuid())
+  name String @unique
+  districts District[]
+}
+model District {
+  id String @id @default(cuid())
+  name String
+  stateId String
+  state State @relation(fields: [stateId], references: [id])
+  cities City[]
+  @@unique([stateId, name])
+}
+model City {
+  id String @id @default(cuid())
+  name String
+  districtId String
+  district District @relation(fields: [districtId], references: [id])
+  colleges College[]
+  properties PG[]
+  @@unique([districtId, name])
+}
+model College {
+  id String @id @default(cuid())
+  name String
+  cityId String
+  city City @relation(fields: [cityId], references: [id])
+  properties PG[]
+  @@unique([cityId, name])
+}
+model PG {
+  id String @id @default(cuid())
+  ownerId String
+  owner OwnerProfile @relation(fields: [ownerId], references: [userId])
+  cityId String
+  city City @relation(fields: [cityId], references: [id])
+  collegeId String?
+  college College? @relation(fields: [collegeId], references: [id], onDelete: SetNull)
+  name String
+  locality String
+  address String
+  category String
+  description String
+  rules String
+  food String
+  meals String[]
+  latitude Float?
+  longitude Float?
+  distance Float?
+  nearby String?
+  demo Boolean @default(false)
+  verifiedAt DateTime?
+  status Approval @default(DRAFT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  images PGImage[]
+  rooms RoomType[]
+  amenities PGAmenity[]
+  menu FoodMenu?
+  reviews Review[]
+  favourites Favourite[]
+  visits VisitRequest[]
+  bookings BookingRequest[]
+  verification VerificationRequest?
+  offers Offer[]
+  reports ListingReport[]
+  @@index([status, demo, updatedAt])
+  @@index([status, demo, createdAt])
+  @@index([ownerId, status])
+  @@index([cityId])
+  @@index([collegeId])
+}
+
+model PGImage {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  type PhotoType
+  label String
+  cover Boolean @default(false)
+  externalPath String?
+  content Bytes?
+  createdAt DateTime @default(now())
+  @@index([pgId, createdAt])
+}
+
+model RoomType {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  sharing String
+  active Boolean @default(true)
+  pricing Pricing?
+  availability RoomAvailability?
+  bookings BookingRequest[]
+  @@unique([pgId, sharing])
+}
+model RoomAvailability {
+  roomId String @id
+  room RoomType @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  available Int
+  updatedAt DateTime @updatedAt
+}
+model Pricing {
+  roomId String @id
+  room RoomType @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  rent Int
+  deposit Int?
+  foodCharge Int?
+  electricity Int?
+  internet Int?
+  laundry Int?
+  other Int?
+  moveInFee Int?
+  updatedAt DateTime @updatedAt
+}
+model Amenity {
+  id String @id @default(cuid())
+  name String @unique
+  properties PGAmenity[]
+}
+model PGAmenity {
+  pgId String
+  amenityId String
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  @@id([pgId, amenityId])
+  @@index([amenityId])
+}
+model FoodMenu {
+  pgId String @id
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  text String
+  updatedAt DateTime @updatedAt
+}
+model Review {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  text String
+  ratings Json
+  verifiedResident Boolean @default(false)
+  ownerReply String?
+  pendingOwnerReply String?
+  status Moderation @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  reports ReviewReport[]
+  photo ReviewPhoto?
+  @@unique([userId, pgId])
+  @@index([pgId, status, createdAt])
+}
+model ReviewPhoto {
+  reviewId String @id
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  content Bytes
+}
+model ReviewReport {
+  id String @id @default(cuid())
+  reviewId String
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  reason String
+  resolved Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@unique([reviewId, userId])
+}
+model Favourite {
+  userId String
+  pgId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, pgId])
+  @@index([pgId])
+}
+model VisitRequest {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id])
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  preferredAt DateTime
+  guardianInvolved Boolean @default(false)
+  status RequestStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([pgId, status])
+}
+model BookingRequest {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id])
+  roomId String
+  room RoomType @relation(fields: [roomId], references: [id])
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  moveIn DateTime @db.Date
+  quote Json
+  acceptedRules String
+  guardianInvolved Boolean @default(false)
+  guardianConfirmedAt DateTime?
+  status RequestStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([pgId, status])
+}
+model VerificationRequest {
+  pgId String @id
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  notes String
+  decisionNotes String?
+  checkedAt DateTime?
+  checkedById String?
+  checkedBy User? @relation(fields: [checkedById], references: [id], onDelete: SetNull)
+  status Moderation @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Offer {
+  id String @id @default(cuid())
+  pgId String?
+  pg PG? @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  title String
+  description String
+  startsAt DateTime
+  endsAt DateTime
+  active Boolean @default(false)
+  @@index([active, startsAt, endsAt])
+}
+model ListingReport {
+  id String @id @default(cuid())
+  pgId String
+  pg PG @relation(fields: [pgId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id])
+  reason String
+  resolved Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@unique([pgId, userId])
+  @@index([resolved])
+}
+model Notification {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message String
+  href String?
+  readAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+model AuditLog {
+  id String @id @default(cuid())
+  actorId String
+  actor User @relation(fields: [actorId], references: [id])
+  action String
+  subject String
+  details String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([actorId])
+}

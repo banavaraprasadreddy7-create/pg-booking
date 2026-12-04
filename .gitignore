@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+.npm-cache/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.studentpg/
+scratch/
